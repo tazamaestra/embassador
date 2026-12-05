@@ -149,7 +149,7 @@
         "precioClienteCop": 20000
       },
       "negocio": {
-        "pesoG": 2250,
+        "pesoG": 2500,
         "precioCop": 200000,
         "precioUsd": 50
       },
@@ -188,7 +188,7 @@
         "precioClienteCop": 15000
       },
       "negocio": {
-        "pesoG": 2250,
+        "pesoG": 2500,
         "precioCop": 150000,
         "precioUsd": 37.5
       },

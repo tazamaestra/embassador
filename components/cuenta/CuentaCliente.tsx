@@ -13,7 +13,7 @@ import ListaPedidos from "@/components/clientes/ListaPedidos";
 import { AvisoInventario, ListaCapacitaciones, NotaSimuladas, TablaCompras, TarjetasHoras } from "@/components/clientes/ResumenHoras";
 
 // La cuenta del cliente: sus horas de capacitación (ganadas con cada 3
-// cuarterones), las sesiones que ya tomó y sus compras, leídas del
+// cuarterones; 5 libras = 1 cuarterón), las sesiones que ya tomó y sus compras, leídas del
 // inventario. Todo de solo lectura; los datos los mantiene el equipo.
 
 type Estado = "cargando" | "listo" | "sin_ficha" | "inactivo" | "error";

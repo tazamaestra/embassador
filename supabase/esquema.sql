@@ -150,7 +150,7 @@ create table if not exists public.finca_fotos (
 );
 
 -- Lo que el equipo cambia de un café desde el panel. null = se usa el
--- valor de data/content.json. "negocio" = el cuarterón de 2.250 g.
+-- valor de data/content.json. "negocio" = el cuarterón de 2.500 g.
 create table if not exists public.cafe_ediciones (
   producto_slug        text primary key,
   nombre               text check (nombre is null or length(trim(nombre)) between 1 and 60),

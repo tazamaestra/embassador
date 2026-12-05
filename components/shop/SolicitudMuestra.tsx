@@ -121,8 +121,8 @@ export default function SolicitudMuestra({ locale }: { locale: Locale }) {
           </ol>
           <p className="font-body text-sm text-tinta-suave">
             {es
-              ? "¿Tienes una cafetería? Marca la opción de negocio y te contamos de la presentación de 2.250 g."
-              : "Run a café? Choose the business option and we'll tell you about the 2,250 g bag."}
+              ? "¿Tienes una cafetería? Marca la opción de negocio y te contamos de la presentación de 2.500 g."
+              : "Run a café? Choose the business option and we'll tell you about the 2,500 g bag."}
           </p>
         </div>
 

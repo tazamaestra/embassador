@@ -1,7 +1,7 @@
 # Taza Maestra — tienda y clientes
 
 Sitio de Taza Maestra: café de especialidad de finca propia (Casa Roja y
-Chambrana), en bolsa de 340 g o cuarterón de 2.250 g para cafeterías.
+Chambrana), en bolsa de 340 g o cuarterón de 2.500 g para cafeterías.
 
 - **Tienda** con carrito y checkout de compra única (Wompi Web Checkout, o
   cobro por fuera mientras no haya pasarela).

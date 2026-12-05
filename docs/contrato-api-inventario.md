@@ -48,8 +48,8 @@ hacer pedidos y las compras que se muestran son de ejemplo.
 | Dinero | Pesos colombianos, **enteros** (`150000`, no `150000.00` ni `"$150.000"`) |
 | Fechas | ISO 8601. `fecha` de solo día: `"2026-11-18"`. Fecha y hora: `"2026-11-18T15:04:05Z"` |
 | Documento | NIT o cédula **sin puntos ni espacios**, en mayúsculas, con guion si lo tiene: `"900123456-7"`, `"1088123456"` |
-| Presentación | `"bolsa"` (450 g o 220 g) o `"cuarteron"` (2.250 g) |
-| Gramos | Siempre se envían: `450`, `220` o `2250` |
+| Presentación | `"bolsa"` (450 g o 220 g) o `"cuarteron"` (2.500 g) |
+| Gramos | Siempre se envían: `450`, `220` o `2500` |
 | Molienda | Solo en pedidos desde la cuenta, por ítem: `"grano"` o `"molido"` |
 
 ### Productos
@@ -59,8 +59,8 @@ equivalencia con sus propias referencias.
 
 | `producto` (código web) | Nombre | Presentaciones |
 |---|---|---|
-| `la-esperanza` | Casa Roja | `bolsa` 450 g, `bolsa` 220 g, `cuarteron` 2.250 g |
-| `santa-rita` | Chambrana | `bolsa` 450 g, `bolsa` 220 g, `cuarteron` 2.250 g |
+| `la-esperanza` | Casa Roja | `bolsa` 450 g, `bolsa` 220 g, `cuarteron` 2.500 g |
+| `santa-rita` | Chambrana | `bolsa` 450 g, `bolsa` 220 g, `cuarteron` 2.500 g |
 
 Las dos bolsas viajan con `presentacion: "bolsa"`; las distingue `gramos`
 (450 o 220). El inventario debe mapear `producto` + `presentacion` + `gramos`
@@ -92,7 +92,7 @@ La web lo llama cuando un cliente hace un pedido desde su cuenta
     "notas": "Recibir de 8 a 11 a. m."
   },
   "items": [
-    { "producto": "santa-rita", "nombre": "Chambrana", "presentacion": "cuarteron", "gramos": 2250, "cantidad": 3, "precio_unitario": 150000 },
+    { "producto": "santa-rita", "nombre": "Chambrana", "presentacion": "cuarteron", "gramos": 2500, "cantidad": 3, "precio_unitario": 150000 },
     { "producto": "la-esperanza", "nombre": "Casa Roja", "presentacion": "bolsa", "gramos": 450, "cantidad": 2, "precio_unitario": 50000 }
   ],
   "total": 550000,
@@ -129,7 +129,7 @@ recibo, quién recibe…). El inventario **no** debe responder
   "contacto": { "nombre": "Ana Gómez · Café La Esquina", "email": "ana@cafelaesquina.co", "telefono": "3001234567" },
   "notas": "Recibir de 8 a 11 a. m.",
   "items": [
-    { "producto": "santa-rita", "nombre": "Chambrana", "presentacion": "cuarteron", "gramos": 2250, "cantidad": 3, "precio_unitario": 150000, "molienda": "molido" },
+    { "producto": "santa-rita", "nombre": "Chambrana", "presentacion": "cuarteron", "gramos": 2500, "cantidad": 3, "precio_unitario": 150000, "molienda": "molido" },
     { "producto": "la-esperanza", "nombre": "Casa Roja", "presentacion": "bolsa", "gramos": 220, "cantidad": 4, "precio_unitario": 20000, "molienda": "grano" }
   ],
   "total": 530000,
@@ -157,7 +157,7 @@ idempotencia):
   "total": 530000,
   "entrega": { "direccion": "Calle 12 #4-56, local 2", "ciudad": "Pereira", "departamento": "Risaralda", "notas": "Recibir de 8 a 11 a. m." },
   "items": [
-    { "producto": "santa-rita", "nombre": "Chambrana", "presentacion": "cuarteron", "gramos": 2250, "cantidad": 3, "precio_unitario": 150000 },
+    { "producto": "santa-rita", "nombre": "Chambrana", "presentacion": "cuarteron", "gramos": 2500, "cantidad": 3, "precio_unitario": 150000 },
     { "producto": "la-esperanza", "nombre": "Casa Roja", "presentacion": "bolsa", "gramos": 220, "cantidad": 4, "precio_unitario": 20000, "molienda": "grano" }
   ]
 }
@@ -197,7 +197,7 @@ más antiguo.
       "creado_en": "2026-11-18T15:04:06Z",
       "total": 530000,
       "entrega": { "direccion": "…", "ciudad": "Pereira", "departamento": "Risaralda", "notas": "" },
-      "items": [ { "producto": "santa-rita", "nombre": "Chambrana", "presentacion": "cuarteron", "gramos": 2250, "cantidad": 3, "precio_unitario": 150000 } ]
+      "items": [ { "producto": "santa-rita", "nombre": "Chambrana", "presentacion": "cuarteron", "gramos": 2500, "cantidad": 3, "precio_unitario": 150000 } ]
     }
   ]
 }
@@ -241,7 +241,7 @@ los cancelados.
 ```json
 {
   "compras": [
-    { "id": "V-0456-1", "fecha": "2026-11-08", "producto": "santa-rita", "presentacion": "cuarteron", "gramos": 2250, "cantidad": 2, "total": 300000 },
+    { "id": "V-0456-1", "fecha": "2026-11-08", "producto": "santa-rita", "presentacion": "cuarteron", "gramos": 2500, "cantidad": 2, "total": 300000 },
     { "id": "V-0431-1", "fecha": "2026-10-20", "producto": "la-esperanza", "presentacion": "bolsa", "gramos": 450, "cantidad": 4, "total": 160000 }
   ]
 }
@@ -249,12 +249,13 @@ los cancelados.
 
 - **Solo las ventas de ese cliente, por su ID** (`ventas.cliente_id`, migración 0040 del inventario), no por el texto del nombre.
 - **Una fila por producto vendido:** si una factura tiene dos productos, son dos filas.
-- **Todos los cafés cuentan** (migración 0042 del inventario): Casa Roja y Chambrana llegan con su código web; los demás, con su nombre del inventario. Un lote de 2250 g es `cuarteron` y suma horas, sea cual sea el café.
+- **Todos los cafés cuentan** (migración 0042 del inventario): Casa Roja y Chambrana llegan con su código web; los demás, con su nombre del inventario. Un lote de 2500 g (o 2250 g, el peso anterior) es `cuarteron` y suma horas, sea cual sea el café.
 - **`fecha` es la de la venta:** la web la usa para el **bono mensual**, así que debe ser la fecha real.
 - **Si el cliente no existe:** `404`. La web lo trata como "sin compras".
 
 **Cómo calcula la web las horas** (para que el inventario no tenga que hacerlo):
-- 1 hora por cada **3 cuarterones** (`gramos: 2250`), sumando todo.
+- 1 hora por cada **3 cuarterones** (`gramos: 2500`; las compras viejas de 2250 g también cuentan), sumando todo.
+- Las **libras** (`gramos: 450`) también cuentan: cada **5 libras** acumuladas = 1 cuarterón. La bolsa de 220 g no suma.
 - 1 hora **de regalo** por cada **8 cuarterones** comprados dentro de un mismo mes calendario.
 
 ### 3.5 Resultado del pago — `PATCH /pedidos/{referencia_web}/pago`

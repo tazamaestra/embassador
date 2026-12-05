@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularHoras, esLineaCuarteron } from "./capacitacion";
+import { calcularHoras, esLineaCuarteron, esLineaLibra } from "./capacitacion";
 import { DatoInvalido, generarClave, normalizarDocumento, validarCapacitacion, validarCliente } from "./clientes";
 import { armarLineas, PedidoInvalido, totalDe, validarContacto, validarEntrega } from "./pedidos";
 import { aPedidoWeb, comprasSimuladas, normalizar } from "./servidor/inventario";
@@ -8,8 +8,11 @@ import { products } from "./content";
 import type { Capacitacion, CompraInventario } from "./types";
 
 const compra = (cantidad: number, esCuarteron = true, fecha = "2026-10-01"): CompraInventario => ({
-  id: String(Math.random()), fecha, producto: "x", gramos: esCuarteron ? 2250 : 340,
-  cantidad, totalCop: null, esCuarteron,
+  id: String(Math.random()), fecha, producto: "x", gramos: esCuarteron ? 2500 : 340,
+  cantidad, totalCop: null, esCuarteron, esLibra: false,
+});
+const libras = (cantidad: number, fecha = "2026-10-01"): CompraInventario => ({
+  id: String(Math.random()), fecha, producto: "x", gramos: 450, cantidad, totalCop: null, esCuarteron: false, esLibra: true,
 });
 const HOY = new Date("2026-11-18T12:00:00Z");
 const cap = (horas: number): Capacitacion => ({ id: "c", clienteId: "x", fecha: "2026-10-02", horas, tema: "t", notas: "" });
@@ -25,6 +28,19 @@ describe("horas de capacitación", () => {
     const h = calcularHoras([compra(10, false), compra(3)], []);
     expect(h.cuarterones).toBe(3);
     expect(h.ganadas).toBe(1);
+  });
+
+  it("cada 5 libras cuentan como 1 cuarterón", () => {
+    const h = calcularHoras([libras(12), compra(1)], [], HOY);
+    expect(h).toMatchObject({ cuarterones: 3, cuarteronesDeLibras: 2, libras: 12, librasHaciaCuarteron: 2, ganadas: 1 });
+    // Las libras se van sumando entre compras y meses.
+    expect(calcularHoras([libras(3, "2026-09-01"), libras(2, "2026-10-01")], [], HOY).cuarterones).toBe(1);
+  });
+
+  it("las libras del mes también cuentan para la hora de regalo", () => {
+    const h = calcularHoras([compra(6, true, "2026-11-02"), libras(10, "2026-11-10")], [], HOY);
+    expect(h.mesActual).toMatchObject({ cuarterones: 8, libras: 10 });
+    expect(h.regalo).toBe(1);
   });
 
   it("resta las horas usadas y dice cuánto falta para la siguiente", () => {
@@ -49,15 +65,25 @@ describe("horas de capacitación", () => {
 
   it("cuenta cuánto lleva el mes en curso hacia el regalo", () => {
     const h = calcularHoras([compra(3, true, "2026-11-02"), compra(2, true, "2026-11-15"), compra(9, true, "2026-10-01")], [], HOY);
-    expect(h.mesActual).toEqual({ mes: "2026-11", cuarterones: 5, faltanParaRegalo: 3 });
+    expect(h.mesActual).toEqual({ mes: "2026-11", cuarterones: 5, libras: 0, faltanParaRegalo: 3 });
   });
 
   it("reconoce el cuarterón por gramos o por el texto", () => {
-    expect(esLineaCuarteron(2250, "")).toBe(true);
+    expect(esLineaCuarteron(2500, "")).toBe(true);
+    expect(esLineaCuarteron(2250, "")).toBe(true); // peso anterior
     expect(esLineaCuarteron(340, "cuarterón")).toBe(false);
     expect(esLineaCuarteron(null, "Chambrana Cuarterón")).toBe(true);
+    expect(esLineaCuarteron(null, "Casa Roja 2.500 g")).toBe(true);
     expect(esLineaCuarteron(null, "Casa Roja 2.250 g")).toBe(true);
     expect(esLineaCuarteron(null, "Casa Roja 340 g")).toBe(false);
+  });
+
+  it("reconoce la libra (450 g) pero no la bolsa pequeña", () => {
+    expect(esLineaLibra(450, "")).toBe(true);
+    expect(esLineaLibra(220, "")).toBe(false);
+    expect(esLineaLibra(null, "Chambrana libra")).toBe(true);
+    expect(esLineaLibra(null, "Casa Roja 450 g")).toBe(true);
+    expect(esLineaLibra(null, "Casa Roja 220 g")).toBe(false);
   });
 });
 
@@ -163,7 +189,7 @@ describe("contrato con el inventario", () => {
     referencia: "PED-ABC123", origen: "cuenta" as const, cliente,
     contacto: { nombre: "Ana · Café", email: "ana@cafe.co", telefono: "300" },
     entrega: { linea: "Calle 1", ciudad: "Pereira", departamento: "Risaralda", notas: "" },
-    items: [{ cafe: "santa-rita", nombre: "Chambrana", presentacion: "negocio" as const, pesoG: 2250, cantidad: 3, precioCop: 150000 }],
+    items: [{ cafe: "santa-rita", nombre: "Chambrana", presentacion: "negocio" as const, pesoG: 2500, cantidad: 3, precioCop: 150000 }],
     totalCop: 450000,
   };
 
@@ -173,7 +199,7 @@ describe("contrato con el inventario", () => {
       referencia_web: "PED-ABC123", origen: "cuenta", cliente: { tipo: "registrado", documento: "900123456-7" },
       entrega: { direccion: "Calle 1" }, total: 450000, moneda: "COP",
     });
-    expect(c.items[0]).toEqual({ producto: "santa-rita", nombre: "Chambrana", presentacion: "cuarteron", gramos: 2250, cantidad: 3, precio_unitario: 150000 });
+    expect(c.items[0]).toEqual({ producto: "santa-rita", nombre: "Chambrana", presentacion: "cuarteron", gramos: 2500, cantidad: 3, precio_unitario: 150000 });
     expect(aPedidoInventario({ ...base, cliente: null }).cliente).toEqual({ tipo: "ocasional" });
   });
 

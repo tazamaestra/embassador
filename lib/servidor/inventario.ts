@@ -18,7 +18,7 @@
 // que la API del inventario no tiene que calzar exacto. Si algo no cuadra,
 // este es el único archivo que hay que tocar.
 
-import { esLineaCuarteron } from "@/lib/capacitacion";
+import { esLineaCuarteron, esLineaLibra } from "@/lib/capacitacion";
 import { products } from "@/lib/content";
 import type { CompraInventario, EstadoPedido, Pedido } from "@/lib/types";
 import type {
@@ -67,6 +67,7 @@ export function normalizar(f: Record<string, unknown>, i: number): CompraInventa
     cantidad: numero(primero(f, ["cantidad", "qty", "unidades", "quantity"])) ?? 1,
     totalCop: numero(primero(f, ["total", "total_cop", "valor", "valor_total", "subtotal"])),
     esCuarteron: esLineaCuarteron(gramos, `${producto} ${presentacion}`),
+    esLibra: esLineaLibra(gramos, `${producto} ${presentacion}`),
   };
 }
 
@@ -84,8 +85,8 @@ function semilla(texto: string): () => number {
 }
 
 const CATALOGO_SIMULADO = [
-  { producto: "Chambrana cuarterón", gramos: 2250, precio: 150000 },
-  { producto: "Casa Roja cuarterón", gramos: 2250, precio: 200000 },
+  { producto: "Chambrana cuarterón", gramos: 2500, precio: 150000 },
+  { producto: "Casa Roja cuarterón", gramos: 2500, precio: 200000 },
   { producto: "Chambrana bolsa", gramos: 450, precio: 30000 },
   { producto: "Casa Roja bolsa", gramos: 450, precio: 40000 },
 ];
@@ -115,7 +116,7 @@ export function comprasSimuladas(documento: string, hoy: Date = new Date()): Com
       const fecha = new Date(Date.UTC(inicio.getUTCFullYear(), inicio.getUTCMonth(), dia)).toISOString().slice(0, 10);
       lineas.push({ id: `SIM-${fecha.replace(/-/g, "")}-${++n}`, fecha, producto: item.producto, gramos: item.gramos, cantidad, total: item.precio * cantidad });
     }
-    // De vez en cuando, también bolsas pequeñas (no suman horas).
+    // De vez en cuando, también libras (cada 5 suman un cuarterón).
     if (azar() < 0.4) {
       const item = CATALOGO_SIMULADO[entero(2, 3)];
       const cantidad = entero(2, 6);

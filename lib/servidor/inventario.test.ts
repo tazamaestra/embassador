@@ -79,7 +79,7 @@ const pedido = (referencia: string, documento?: string): CrearPedidoInventario =
   cliente: documento ? { tipo: "registrado", documento } : { tipo: "ocasional" },
   contacto: { nombre: "Ana", email: "ana@cafe.co", telefono: "300" },
   entrega: { direccion: "Calle 1", ciudad: "Pereira", departamento: "Risaralda", notas: "" },
-  items: [{ producto: "santa-rita", nombre: "Chambrana", presentacion: "cuarteron", gramos: 2250, cantidad: 3, precio_unitario: 150000 }],
+  items: [{ producto: "santa-rita", nombre: "Chambrana", presentacion: "cuarteron", gramos: 2500, cantidad: 3, precio_unitario: 150000 }],
   total: 450000,
   moneda: "COP",
   creado_en: "2026-11-18T15:00:00Z",

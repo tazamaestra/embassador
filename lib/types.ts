@@ -113,12 +113,21 @@ export interface CompraInventario {
   gramos: number | null;
   cantidad: number;
   totalCop: number | null;
-  /** true si la línea es de cuarterones (2.250 g). */
+  /** true si la línea es de cuarterones (2.500 g; antes 2.250 g). */
   esCuarteron: boolean;
+  /** true si la línea es de libras (bolsa de 450 g): 5 libras = 1 cuarterón. */
+  esLibra: boolean;
 }
 
 export interface HorasCapacitacion {
+  /** Cuarterones comprados + los que suman las libras (5 libras = 1). */
   cuarterones: number;
+  /** Cuántos de esos cuarterones salen de libras. */
+  cuarteronesDeLibras: number;
+  /** Libras compradas en total. */
+  libras: number;
+  /** Libras que ya van hacia el próximo cuarterón (0–4). */
+  librasHaciaCuarteron: number;
   /** 1 por cada 3 cuarterones, en total. */
   base: number;
   /** 1 por cada 8 cuarterones dentro de un mismo mes. */
@@ -130,7 +139,7 @@ export interface HorasCapacitacion {
   /** Cuarterones que faltan para la próxima hora. */
   faltanParaSiguiente: number;
   /** Cómo va el mes en curso hacia la hora de regalo. */
-  mesActual: { mes: string; cuarterones: number; faltanParaRegalo: number };
+  mesActual: { mes: string; cuarterones: number; libras: number; faltanParaRegalo: number };
   /** Meses que ya dieron horas de regalo, del más reciente al más viejo. */
   regaloPorMes: { mes: string; cuarterones: number; horas: number }[];
 }

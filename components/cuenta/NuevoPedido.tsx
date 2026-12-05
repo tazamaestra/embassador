@@ -5,15 +5,16 @@ import Image from "next/image";
 import { useCafes } from "@/components/shared/CafesProvider";
 import BolsaNegocio from "@/components/shared/BolsaNegocio";
 import { srcImagen } from "@/lib/cafes";
-import { calcularHoras } from "@/lib/capacitacion";
+import { calcularHoras, GRAMOS_CUARTERON, GRAMOS_LIBRA, LIBRAS_POR_CUARTERON } from "@/lib/capacitacion";
 import { formatCOP } from "@/lib/format";
 import SelectorCiudad from "@/components/shared/SelectorCiudad";
 import { formatPeso, nombrePresentacion, presentacionesDe, type PresentacionId } from "@/lib/presentaciones";
 import { llamarApi } from "@/lib/pago";
 import type { Capacitacion, CompraInventario, Molienda, Pedido } from "@/lib/types";
 
-// El cliente arma su pedido desde la cuenta: cantidades por café y
-// presentación (precios de cliente, ajustables), grano o molido, y ve
+// El cliente arma su pedido desde la cuenta: cantidades por café,
+// presentación y molienda (puede pedir la misma bolsa en grano y molida en
+// el mismo pedido), precios de cliente ajustables, y ve
 // cuántas horas de capacitación le sumaría. La dirección no es obligatoria:
 // el inventario ya tiene la del cliente; solo si marca "otra dirección" la escribe.
 // Queda "pendiente"; el equipo confirma pago y envío.
@@ -21,6 +22,12 @@ import type { Capacitacion, CompraInventario, Molienda, Pedido } from "@/lib/typ
 const ENTRADA =
   "w-full h-11 font-body text-[15px] text-tinta bg-white border border-borde rounded-input px-3.5 focus:border-vino focus:outline-none focus:ring-2 focus:ring-vino/15 disabled:opacity-60 aria-[invalid=true]:border-vino";
 const ETIQUETA = "block font-body font-600 text-sm text-tinta mb-1.5";
+
+const MOLIENDAS = ["grano", "molido"] as const;
+const MAX_LINEAS = 20; // el mismo tope que valida el servidor
+
+const nombreMolienda = (m: Molienda, es: boolean) =>
+  m === "grano" ? (es ? "En grano" : "Whole bean") : (es ? "Molido" : "Ground");
 
 function Contador({ valor, onCambio, nombre, es }: { valor: number; onCambio: (n: number) => void; nombre: string; es: boolean }) {
   const boton = "w-9 h-9 rounded-full border border-borde-2 flex items-center justify-center text-lg font-bold text-tinta-cafe hover:border-vino hover:text-vino disabled:opacity-30 disabled:hover:border-borde-2 disabled:hover:text-tinta-cafe transition-colors";
@@ -43,44 +50,60 @@ export default function NuevoPedido({
   onCerrar: () => void;
 }) {
   const cafes = useCafes();
+  // Cantidad por café + presentación + molienda: "cafe:pres:grano" / "cafe:pres:molido".
   const [cantidades, setCantidades] = useState<Record<string, number>>({});
-  // Precio unitario que el cliente ajusta; si no lo toca, va el del catálogo.
+  // Precio unitario por café + presentación (igual para grano y molido);
+  // si no lo toca, va el del catálogo.
   const [precios, setPrecios] = useState<Record<string, number>>({});
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
-  const [molienda, setMolienda] = useState<Record<string, Molienda>>({});
   const [otraDireccion, setOtraDireccion] = useState(false);
   const [campoMalo, setCampoMalo] = useState<string | null>(null);
 
   const clave = (cafe: string, pres: PresentacionId) => `${cafe}:${pres}`;
+  const claveCant = (cafe: string, pres: PresentacionId, mol: Molienda) => `${cafe}:${pres}:${mol}`;
   const poner = (k: string, n: number) => setCantidades((c) => ({ ...c, [k]: Math.max(0, Math.min(50, n)) }));
 
   const lineas = useMemo(
     () =>
       cafes.flatMap((cafe) =>
         presentacionesDe(cafe, "cuenta").flatMap((pres) => {
-          const k = clave(cafe.id, pres.id);
-          const cantidad = cantidades[k] ?? 0;
-          const precio = precios[k] ?? pres.precioCop;
-          return cantidad > 0 ? [{ cafe, pres, cantidad, precio, molienda: molienda[k] ?? "grano" }] : [];
+          const precio = precios[clave(cafe.id, pres.id)] ?? pres.precioCop;
+          return MOLIENDAS.flatMap((mol) => {
+            const cantidad = cantidades[claveCant(cafe.id, pres.id, mol)] ?? 0;
+            return cantidad > 0 ? [{ cafe, pres, cantidad, precio, molienda: mol as Molienda }] : [];
+          });
         })
       ),
-    [cafes, cantidades, precios, molienda]
+    [cafes, cantidades, precios]
   );
   const total = lineas.reduce((s, l) => s + l.precio * l.cantidad, 0);
   const cuarterones = lineas.filter((l) => l.pres.id === "negocio").reduce((s, l) => s + l.cantidad, 0);
+  // Las libras (bolsa de 450 g) también suman: 5 libras = 1 cuarterón.
+  const libras = lineas.filter((l) => l.pres.pesoG === GRAMOS_LIBRA).reduce((s, l) => s + l.cantidad, 0);
 
   // Cuántas horas le sumaría este pedido cuando se confirme.
   const proyeccion = useMemo(() => {
     const antes = calcularHoras(compras, capacitaciones);
-    if (cuarterones === 0) return { horas: 0, regalo: false, faltan: antes.faltanParaSiguiente };
+    const vacio = { horas: 0, regalo: false, cuarterones: 0, faltan: antes.faltanParaSiguiente, librasHacia: antes.librasHaciaCuarteron };
+    if (cuarterones === 0 && libras === 0) return vacio;
     const hoy = new Date().toISOString().slice(0, 10);
     const despues = calcularHoras(
-      [...compras, { id: "nuevo", fecha: hoy, producto: "", gramos: 2250, cantidad: cuarterones, totalCop: null, esCuarteron: true }],
+      [
+        ...compras,
+        { id: "nuevo-c", fecha: hoy, producto: "", gramos: GRAMOS_CUARTERON, cantidad: cuarterones, totalCop: null, esCuarteron: true, esLibra: false },
+        { id: "nuevo-l", fecha: hoy, producto: "", gramos: GRAMOS_LIBRA, cantidad: libras, totalCop: null, esCuarteron: false, esLibra: true },
+      ],
       capacitaciones
     );
-    return { horas: despues.ganadas - antes.ganadas, regalo: despues.regalo > antes.regalo, faltan: despues.faltanParaSiguiente };
-  }, [compras, capacitaciones, cuarterones]);
+    return {
+      horas: despues.ganadas - antes.ganadas,
+      regalo: despues.regalo > antes.regalo,
+      cuarterones: despues.cuarterones - antes.cuarterones,
+      faltan: despues.faltanParaSiguiente,
+      librasHacia: despues.librasHaciaCuarteron,
+    };
+  }, [compras, capacitaciones, cuarterones, libras]);
 
   // Señala el campo con problema y dice cuál es.
   function marcarCampo(campo: string) {
@@ -101,6 +124,9 @@ export default function NuevoPedido({
     setError("");
     setCampoMalo(null);
     if (lineas.length === 0) return setError(es ? "Agrega al menos un café." : "Add at least one coffee.");
+    if (lineas.length > MAX_LINEAS) {
+      return setError(es ? `Máximo ${MAX_LINEAS} productos distintos por pedido.` : `At most ${MAX_LINEAS} different items per order.`);
+    }
     if (lineas.some((l) => !Number.isInteger(l.precio) || l.precio < 1000)) {
       return setError(es ? "Revisa los precios: mínimo $1.000 por unidad." : "Check the prices: at least $1,000 per unit.");
     }
@@ -144,7 +170,9 @@ export default function NuevoPedido({
           <p className="font-mono text-[10px] tracking-[.18em] text-dorado uppercase mb-1">{es ? "NUEVO PEDIDO" : "NEW ORDER"}</p>
           <h2 className="font-display font-bold text-tinta text-2xl">{es ? "¿Qué café te enviamos?" : "What coffee should we send?"}</h2>
           <p className="font-body text-sm text-tinta-suave mt-0.5">
-            {es ? "Elige cantidades. Te confirmamos el pago y el envío." : "Pick quantities. We'll confirm payment and shipping."}
+            {es
+              ? "Combina cafés, tamaños, en grano y molido: todo va en un solo pedido. Te confirmamos el pago y el envío."
+              : "Mix coffees, sizes, whole bean and ground: it all goes in one order. We'll confirm payment and shipping."}
           </p>
         </div>
         <button type="button" onClick={onCerrar} disabled={ocupado} aria-label={es ? "Cerrar" : "Close"} className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-tinta-suave hover:bg-arena hover:text-tinta transition-colors">
@@ -169,12 +197,11 @@ export default function NuevoPedido({
               <ul className="divide-y divide-borde">
                 {presentacionesDe(cafe, "cuenta").map((pres) => {
                   const k = clave(cafe.id, pres.id);
-                  const n = cantidades[k] ?? 0;
+                  const n = MOLIENDAS.reduce((t, m) => t + (cantidades[claveCant(cafe.id, pres.id, m)] ?? 0), 0);
                   const precio = precios[k] ?? pres.precioCop;
-                  const mol = molienda[k] ?? "grano";
                   return (
                     <li key={pres.id} className="py-2.5">
-                     <div className="flex items-center justify-between gap-3">
+                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
                         {pres.id === "negocio" ? (
                           <BolsaNegocio product={cafe} id={`np-${cafe.id}`} proceso={es ? cafe.proceso_es : cafe.proceso_en} decorativa className="w-7 h-auto shrink-0" />
@@ -212,28 +239,21 @@ export default function NuevoPedido({
                           </div>
                         </div>
                       </div>
-                      <Contador valor={n} onCambio={(v) => poner(k, v)} nombre={`${cafe.name} ${formatPeso(pres.pesoG)}`} es={es} />
+                      {/* Una cantidad para grano y otra para molido: se pueden combinar. */}
+                      <div className="flex flex-col gap-1.5 ml-auto">
+                        {MOLIENDAS.map((m) => (
+                          <div key={m} className="flex items-center justify-end gap-2">
+                            <span className="font-body text-xs font-700 text-tinta-suave">{nombreMolienda(m, es)}</span>
+                            <Contador
+                              valor={cantidades[claveCant(cafe.id, pres.id, m)] ?? 0}
+                              onCambio={(v) => poner(claveCant(cafe.id, pres.id, m), v)}
+                              nombre={`${cafe.name} ${formatPeso(pres.pesoG)} ${nombreMolienda(m, es).toLowerCase()}`}
+                              es={es}
+                            />
+                          </div>
+                        ))}
+                      </div>
                      </div>
-                      {/* Grano o molido: aparece al agregar esa presentación. */}
-                      {n > 0 && (
-                        <div role="radiogroup" aria-label={es ? `Molienda de ${cafe.name} ${formatPeso(pres.pesoG)}` : `Grind for ${cafe.name} ${formatPeso(pres.pesoG)}`} className="flex gap-2 mt-2 pl-10 animate-[fadeUp_.2s_ease-out]">
-                          {(["grano", "molido"] as const).map((m) => (
-                            <button
-                              key={m}
-                              type="button"
-                              role="radio"
-                              aria-checked={mol === m}
-                              disabled={ocupado}
-                              onClick={() => setMolienda((x) => ({ ...x, [k]: m }))}
-                              className={`h-8 px-3 rounded-full border font-body text-xs font-700 transition-colors ${
-                                mol === m ? "border-vino bg-vino/5 text-vino" : "border-borde text-tinta-suave hover:border-vino"
-                              }`}
-                            >
-                              {m === "grano" ? (es ? "En grano" : "Whole bean") : (es ? "Molido" : "Ground")}
-                            </button>
-                          ))}
-                        </div>
-                      )}
                     </li>
                   );
                 })}
@@ -289,7 +309,7 @@ export default function NuevoPedido({
           ) : (
             <ul className="space-y-2 mb-4">
               {lineas.map((l) => (
-                <li key={clave(l.cafe.id, l.pres.id)} className="flex justify-between gap-3 font-body text-sm animate-[fadeUp_.2s_ease-out]">
+                <li key={claveCant(l.cafe.id, l.pres.id, l.molienda)} className="flex justify-between gap-3 font-body text-sm animate-[fadeUp_.2s_ease-out]">
                   <span className="text-tinta">
                     {l.cantidad} × {l.cafe.name}{" "}
                     <span className="text-tinta-suave">
@@ -309,9 +329,11 @@ export default function NuevoPedido({
 
           {/* Lo que suma en horas */}
           <div className={`rounded-card p-4 mb-5 transition-colors ${proyeccion.horas > 0 ? "bg-verde-claro border border-verde/30" : "bg-white border border-borde"}`}>
-            {cuarterones === 0 ? (
+            {cuarterones === 0 && libras === 0 ? (
               <p className="font-body text-sm text-tinta-suave">
-                {es ? "Los cuarterones suman horas de capacitación: cada 3, una hora." : "Large bags add training hours: 1 hour every 3."}
+                {es
+                  ? `Cuarterones y libras suman horas de capacitación: ${LIBRAS_POR_CUARTERON} libras = 1 cuarterón, y cada 3 cuarterones, una hora.`
+                  : `Large bags and 1 lb bags add training hours: ${LIBRAS_POR_CUARTERON} lb = 1 large bag, and 1 hour every 3 large bags.`}
               </p>
             ) : proyeccion.horas > 0 ? (
               <>
@@ -323,9 +345,13 @@ export default function NuevoPedido({
               </>
             ) : (
               <p className="font-body text-sm text-tinta">
-                {es
-                  ? `${cuarterones} ${cuarterones === 1 ? "cuarterón" : "cuarterones"}: con ${proyeccion.faltan} más ganas tu próxima hora.`
-                  : `${cuarterones} large bag${cuarterones === 1 ? "" : "s"}: ${proyeccion.faltan} more for your next hour.`}
+                {proyeccion.cuarterones > 0
+                  ? es
+                    ? `Suma ${proyeccion.cuarterones} ${proyeccion.cuarterones === 1 ? "cuarterón" : "cuarterones"}: con ${proyeccion.faltan} más ganas tu próxima hora.`
+                    : `Adds ${proyeccion.cuarterones} large bag${proyeccion.cuarterones === 1 ? "" : "s"}: ${proyeccion.faltan} more for your next hour.`
+                  : es
+                    ? `Llevarías ${proyeccion.librasHacia} de ${LIBRAS_POR_CUARTERON} libras para tu próximo cuarterón.`
+                    : `You'd have ${proyeccion.librasHacia} of ${LIBRAS_POR_CUARTERON} lb toward your next large bag.`}
               </p>
             )}
           </div>

@@ -1,4 +1,4 @@
-import { CUARTERONES_MES_REGALO, CUARTERONES_POR_HORA } from "@/lib/capacitacion";
+import { CUARTERONES_MES_REGALO, CUARTERONES_POR_HORA, LIBRAS_POR_CUARTERON } from "@/lib/capacitacion";
 import { formatCOP, formatFecha } from "@/lib/format";
 import type { Capacitacion, CompraInventario, HorasCapacitacion, ResumenCliente } from "@/lib/types";
 
@@ -23,7 +23,16 @@ function Barra({ valor, max, colores, nombre }: { valor: number; max: number; co
 
 export function TarjetasHoras({ horas, es }: { horas: HorasCapacitacion; es: boolean }) {
   const tarjetas: { valor: string; etiqueta: string; detalle?: string; destacada?: boolean }[] = [
-    { valor: String(horas.cuarterones), etiqueta: es ? "Cuarterones comprados" : "Large bags bought" },
+    {
+      valor: String(horas.cuarterones),
+      etiqueta: es ? "Cuarterones" : "Large bags",
+      detalle:
+        horas.libras > 0
+          ? es
+            ? `${horas.cuarteronesDeLibras} de ${horas.libras} ${horas.libras === 1 ? "libra" : "libras"}`
+            : `${horas.cuarteronesDeLibras} from ${horas.libras} lb`
+          : undefined,
+    },
     {
       valor: horasTxt(horas.ganadas),
       etiqueta: es ? "Horas ganadas" : "Hours earned",
@@ -61,7 +70,7 @@ export function TarjetasHoras({ horas, es }: { horas: HorasCapacitacion; es: boo
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {/* Próxima hora: cada 3 cuarterones */}
+        {/* Próxima hora: cada 3 cuarterones (5 libras = 1 cuarterón) */}
         <div className="rounded-card bg-white border border-borde p-4">
           <div className="flex items-start justify-between gap-3 mb-2">
             <p className="font-body text-sm text-tinta">
@@ -74,6 +83,11 @@ export function TarjetasHoras({ horas, es }: { horas: HorasCapacitacion; es: boo
             </p>
           </div>
           <Barra valor={enHora} max={CUARTERONES_POR_HORA} colores="from-vino to-naranja" nombre={es ? "Avance hacia la próxima hora" : "Progress to next hour"} />
+          <p className="font-body text-xs text-tinta-suave mt-2">
+            {es
+              ? `${LIBRAS_POR_CUARTERON} libras = 1 cuarterón. Llevas ${horas.librasHaciaCuarteron} de ${LIBRAS_POR_CUARTERON} para el próximo.`
+              : `${LIBRAS_POR_CUARTERON} lb = 1 large bag. You have ${horas.librasHaciaCuarteron} of ${LIBRAS_POR_CUARTERON} toward the next.`}
+          </p>
         </div>
 
         {/* Hora de regalo: 8 cuarterones en el mismo mes */}
@@ -168,6 +182,11 @@ export function TablaCompras({ compras, es }: { compras: CompraInventario[]; es:
                 {c.esCuarteron && (
                   <span className="ml-2 font-mono text-[9px] tracking-[.12em] uppercase bg-vino/10 text-vino px-1.5 py-0.5 rounded-pill">
                     {es ? "Cuarterón" : "Large bag"}
+                  </span>
+                )}
+                {c.esLibra && (
+                  <span className="ml-2 font-mono text-[9px] tracking-[.12em] uppercase bg-dorado/15 text-tinta-cafe px-1.5 py-0.5 rounded-pill">
+                    {es ? "Libra" : "1 lb"}
                   </span>
                 )}
               </td>
