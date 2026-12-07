@@ -97,6 +97,8 @@ export interface PedidoInventario {
   entrega?: EntregaInventario | null;
   notas?: string | null;
   items: ItemPedidoInventario[];
+  /** true si ya se pasó a ventas (entonces cuenta en las compras). Desde la migración 0057. */
+  en_ventas?: boolean;
 }
 
 /** PATCH /pedidos/{referencia_web}/pago — cuerpo (solo si hay pasarela de pago). */

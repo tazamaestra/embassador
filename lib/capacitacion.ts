@@ -15,7 +15,7 @@
 //       redimidas y gramos acumulados. El ciclo nuevo empieza con la
 //       siguiente compra.
 
-import type { Capacitacion, CompraInventario, HorasCapacitacion } from "./types";
+import type { Capacitacion, CompraInventario, HorasCapacitacion, Pedido } from "./types";
 
 /** Gramos del cuarterón (la presentación para cafeterías o negocios). */
 export const GRAMOS_CUARTERON = 2500;
@@ -71,6 +71,31 @@ export function gramosPorUnidad(c: CompraInventario): number {
 
 /** Gramos que suma la línea: cantidad × gramos por unidad. */
 export const gramosDeCompra = (c: CompraInventario) => Math.max(0, c.cantidad) * gramosPorUnidad(c);
+
+/**
+ * Pedidos de la web ya pagados que el inventario todavía no pasó a ventas:
+ * sus gramos cuentan desde que se pagan. Cuando pasan a ventas salen de aquí
+ * y llegan como compras, así no se cuentan dos veces.
+ *   · "pagado": aún no se entregó, así que no puede estar en ventas.
+ *   · "entregado": solo si el inventario dice que no está en ventas.
+ */
+export function comprasDePedidosPagados(pedidos: Pedido[]): CompraInventario[] {
+  return pedidos
+    .filter((p) => p.origen !== "inventario")
+    .filter((p) => p.estado === "pagado" || (p.estado === "entregado" && p.enVentas === false))
+    .flatMap((p) =>
+      p.items.map((l, i): CompraInventario => ({
+        id: `${p.referencia}-${i + 1}`,
+        fecha: p.creadoEn.slice(0, 10),
+        producto: `${l.nombre} · ${l.pesoG.toLocaleString("es-CO")} g · pedido ${p.referencia}`,
+        gramos: l.pesoG,
+        cantidad: l.cantidad,
+        totalCop: l.precioCop * l.cantidad,
+        esCuarteron: l.presentacion === "negocio",
+        esLibra: l.pesoG === GRAMOS_LIBRA,
+      }))
+    );
+}
 
 /** "2026-11-18" → "2026-11". */
 const mesDe = (fecha: string) => fecha.slice(0, 7);

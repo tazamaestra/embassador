@@ -201,6 +201,10 @@ export interface Pedido {
   totalCop: number;
   estado: EstadoPedido;
   referencia: string;
+  /** Dónde se creó: la cuenta del cliente, la tienda o el propio inventario. */
+  origen?: "cuenta" | "tienda" | "inventario";
+  /** Si el inventario ya lo pasó a ventas (sin dato: no se sabe). */
+  enVentas?: boolean;
 }
 
 // ── Blog ───────────────────────────────────────────────────────────────────

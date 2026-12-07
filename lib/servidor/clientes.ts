@@ -8,7 +8,7 @@
 //   · si el NIT cambió en el inventario, la web toma el nuevo.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { calcularHoras } from "@/lib/capacitacion";
+import { calcularHoras, comprasDePedidosPagados } from "@/lib/capacitacion";
 import { aCapacitacion, aCliente } from "@/lib/clientes";
 import { claveInventario, clienteDelInventario, inventarioConectado, obtenerCompras } from "@/lib/servidor/inventario";
 import { pedidosDelCliente } from "@/lib/servidor/pedidos";
@@ -60,7 +60,11 @@ export async function resumenCliente(db: SupabaseClient, clienteId: string): Pro
   if (clienteInventario) cliente = await sincronizar(db, cliente, clienteInventario);
 
   const pedidos = pedidosLeidos ?? [];
-  const { estado, simuladas, compras } = inventario;
+  const { estado, simuladas } = inventario;
+  // Los pedidos pagados que aún no están en ventas también suman gramos.
+  const compras = simuladas
+    ? inventario.compras
+    : [...comprasDePedidosPagados(pedidos), ...inventario.compras].sort((a, b) => b.fecha.localeCompare(a.fecha));
 
   return {
     cliente,

@@ -262,6 +262,8 @@ export function aPedidoWeb(p: PedidoInventario, clienteId: string | null): Pedid
     totalCop: p.total,
     estado: ESTADOS_WEB[p.estado] ?? "pendiente",
     referencia: p.numero || p.referencia_web || p.id,
+    origen: p.origen,
+    ...(typeof p.en_ventas === "boolean" ? { enVentas: p.en_ventas } : {}),
   };
 }
 

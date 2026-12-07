@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { calcularHoras, esLineaCuarteron, esLineaLibra } from "./capacitacion";
+import { calcularHoras, comprasDePedidosPagados, esLineaCuarteron, esLineaLibra } from "./capacitacion";
 import { DatoInvalido, generarClave, normalizarDocumento, validarCapacitacion, validarCliente } from "./clientes";
 import { armarLineas, PedidoInvalido, totalDe, validarContacto, validarEntrega } from "./pedidos";
 import { aPedidoWeb, comprasSimuladas, normalizar } from "./servidor/inventario";
 import { aPedidoInventario } from "./servidor/pedidos";
 import { products } from "./content";
-import type { Capacitacion, CompraInventario } from "./types";
+import type { Capacitacion, CompraInventario, Pedido } from "./types";
 
 const compra = (cantidad: number, esCuarteron = true, fecha = "2026-10-01"): CompraInventario => ({
   id: String(Math.random()), fecha, producto: "x", gramos: esCuarteron ? 2500 : 340,
@@ -83,6 +83,25 @@ describe("horas de capacitación", () => {
   it("cuenta cuánto lleva el mes en curso hacia el regalo", () => {
     const h = calcularHoras([compra(3, true, "2026-11-02"), bolsa(5, 450, "2026-11-15"), compra(9, true, "2026-10-01")], [], HOY);
     expect(h.mesActual).toEqual({ mes: "2026-11", gramos: 9750, faltanParaRegalo: 10250 });
+  });
+
+  it("los pedidos pagados que aún no están en ventas suman sus gramos", () => {
+    const pedido = (estado: Pedido["estado"], extra: Partial<Pedido> = {}): Pedido => ({
+      id: "p", creadoEn: "2026-12-07T15:00:00Z", clienteId: "x", email: "", nombre: "", telefono: "", linea: "", ciudad: "",
+      departamento: "", notas: "", totalCop: 90000, estado, referencia: "P-000013", origen: "cuenta",
+      items: [
+        { cafe: "la-esperanza", nombre: "Casa Roja", presentacion: "mediana", pesoG: 340, cantidad: 2, precioCop: 30000, molienda: "grano" },
+        { cafe: "la-esperanza", nombre: "Casa Roja", presentacion: "mediana", pesoG: 340, cantidad: 1, precioCop: 30000, molienda: "molido" },
+      ],
+      ...extra,
+    });
+    const hoy = new Date("2026-12-08T12:00:00Z");
+    expect(calcularHoras(comprasDePedidosPagados([pedido("pagado")]), [], hoy).gramos).toBe(1020);
+    // Sin pagar, o ya pasado a ventas (llega como compra), no se cuenta aquí.
+    expect(comprasDePedidosPagados([pedido("pendiente"), pedido("confirmado")])).toEqual([]);
+    expect(comprasDePedidosPagados([pedido("entregado")])).toEqual([]);
+    expect(comprasDePedidosPagados([pedido("entregado", { enVentas: true })])).toEqual([]);
+    expect(comprasDePedidosPagados([pedido("entregado", { enVentas: false })])).toHaveLength(2);
   });
 
   it("reconoce el cuarterón por gramos o por el texto", () => {
