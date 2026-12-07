@@ -1,24 +1,39 @@
 // Horas de capacitación. Funciones puras: las usan el servidor (resumen del
-// cliente), el panel y las pruebas.
+// cliente), el panel, el pedido desde la cuenta y las pruebas.
 //
-//   · Libras: cada 5 libras (bolsas de 450 g) cuentan como 1 cuarterón.
-//   · Base: 1 hora por cada 3 cuarterones, sumando todas las compras.
-//   · Regalo: 1 hora más por cada 8 cuarterones comprados dentro de un
-//     mismo mes calendario. Así 8 cuarterones en un mes dan 2 + 1 = 3 horas.
+//   · Todo se cuenta en gramos: cada compra suma cantidad × gramos de la
+//     bolsa (220 g, 340 g, 450 g…). Cada 2.500 g son 1 cuarterón
+//     (el cuarterón comprado cuenta 2.500 g, también los viejos de 2.250 g).
+//   · Base: 1 hora por cada 7.500 g (3 cuarterones).
+//   · Regalo: 1 hora más por cada 20.000 g (8 cuarterones) comprados dentro de
+//     un mismo mes calendario.
+//   · Ciclos: los gramos y las horas se acumulan desde la primera compra.
+//     - Cuando las sesiones registradas usan todas las horas ganadas, el
+//       ciclo se cierra (horas redimidas). Los gramos que aún no daban una
+//       hora pasan al ciclo siguiente.
+//     - Si pasan 6 meses desde el inicio del ciclo, todo se vence: horas no
+//       redimidas y gramos acumulados. El ciclo nuevo empieza con la
+//       siguiente compra.
 
 import type { Capacitacion, CompraInventario, HorasCapacitacion } from "./types";
-
-/** Cuántos cuarterones hay que comprar por cada hora de capacitación. */
-export const CUARTERONES_POR_HORA = 3;
-
-/** Cuarterones en un mismo mes que dan 1 hora de regalo. */
-export const CUARTERONES_MES_REGALO = 8;
 
 /** Gramos del cuarterón (la presentación para cafeterías o negocios). */
 export const GRAMOS_CUARTERON = 2500;
 
-/** Libras que equivalen a un cuarterón para las horas. */
-export const LIBRAS_POR_CUARTERON = 5;
+/** Cuántos cuarterones hay que acumular por cada hora de capacitación. */
+export const CUARTERONES_POR_HORA = 3;
+
+/** Gramos por hora de capacitación (3 cuarterones). */
+export const GRAMOS_POR_HORA = GRAMOS_CUARTERON * CUARTERONES_POR_HORA;
+
+/** Cuarterones en un mismo mes que dan 1 hora de regalo. */
+export const CUARTERONES_MES_REGALO = 8;
+
+/** Gramos en un mismo mes que dan 1 hora de regalo (8 cuarterones). */
+export const GRAMOS_MES_REGALO = GRAMOS_CUARTERON * CUARTERONES_MES_REGALO;
+
+/** Meses que dura un ciclo desde su primera compra. */
+export const MESES_CICLO = 6;
 
 /** Gramos de la libra (la bolsa normal). */
 export const GRAMOS_LIBRA = 450;
@@ -38,76 +53,127 @@ export function esLineaCuarteron(gramos: number | null, texto: string): boolean 
 
 /**
  * ¿Esta línea del inventario es de libras (bolsa de 450 g)? Por gramos si
- * los trae; si no, por el texto ("libra", "450 g"). La bolsa pequeña no cuenta.
+ * los trae; si no, por el texto ("libra", "450 g").
  */
 export function esLineaLibra(gramos: number | null, texto: string): boolean {
   if (gramos !== null) return gramos === GRAMOS_LIBRA;
   return /\blibras?\b|\b450\s*g/i.test(texto);
 }
 
-/** Libras → cuarterones completos (5 libras = 1 cuarterón). */
-const deLibras = (libras: number) => Math.floor(libras / LIBRAS_POR_CUARTERON);
+/** Gramos de una unidad de la línea: los que trae, o los que dice el producto. */
+export function gramosPorUnidad(c: CompraInventario): number {
+  if (c.esCuarteron) return GRAMOS_CUARTERON;
+  if (c.gramos !== null && c.gramos > 0) return c.gramos;
+  if (c.esLibra) return GRAMOS_LIBRA;
+  const m = c.producto.match(/(\d{1,2}[.,]?\d{3}|\d{2,4})\s*g(?:r|rs)?\b/i);
+  return m ? Number(m[1].replace(/[.,]/g, "")) : 0;
+}
+
+/** Gramos que suma la línea: cantidad × gramos por unidad. */
+export const gramosDeCompra = (c: CompraInventario) => Math.max(0, c.cantidad) * gramosPorUnidad(c);
 
 /** "2026-11-18" → "2026-11". */
 const mesDe = (fecha: string) => fecha.slice(0, 7);
+
+/** "2026-11-18" + 6 meses → "2027-05-18" (fin de mes si el día no existe). */
+export function sumarMeses(fecha: string, meses: number): string {
+  const [a, m, d] = fecha.slice(0, 10).split("-").map(Number);
+  const total = a * 12 + (m - 1) + meses;
+  const anio = Math.floor(total / 12);
+  const mes = (total % 12) + 1;
+  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  return `${anio}-${String(mes).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
+}
+
+const redondear = (n: number) => Math.round(n * 100) / 100;
+
+type Evento =
+  | { tipo: "compra"; fecha: string; gramos: number }
+  | { tipo: "sesion"; fecha: string; horas: number };
 
 export function calcularHoras(
   compras: CompraInventario[],
   capacitaciones: Capacitacion[],
   hoy: Date = new Date()
 ): HorasCapacitacion {
-  // Cuarterones y libras, en total y por mes (las líneas sin fecha cuentan
-  // para la base, no para el regalo). Las libras se suman y cada 5 hacen un
-  // cuarterón: en el total, con todas las libras; en el mes, con las del mes.
-  const porMes = new Map<string, { cuarterones: number; libras: number }>();
-  let directos = 0;
-  let libras = 0;
-  for (const c of compras) {
-    if (!c.esCuarteron && !c.esLibra) continue;
-    const cantidad = Math.max(0, c.cantidad);
-    if (c.esCuarteron) directos += cantidad;
-    else libras += cantidad;
-    if (c.fecha) {
-      const m = porMes.get(mesDe(c.fecha)) ?? { cuarterones: 0, libras: 0 };
-      if (c.esCuarteron) m.cuarterones += cantidad;
-      else m.libras += cantidad;
-      porMes.set(mesDe(c.fecha), m);
+  const hoyIso = hoy.toISOString().slice(0, 10);
+
+  // Compras y sesiones en orden; el mismo día, primero las compras. Las
+  // compras sin fecha van al principio.
+  const eventos: Evento[] = [
+    ...compras.map((c): Evento => ({ tipo: "compra", fecha: c.fecha, gramos: gramosDeCompra(c) })).filter((e) => e.tipo === "compra" && e.gramos > 0),
+    ...capacitaciones.map((c): Evento => ({ tipo: "sesion", fecha: c.fecha, horas: Math.max(0, c.horas) })),
+  ].sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.tipo === b.tipo ? 0 : a.tipo === "compra" ? -1 : 1));
+
+  // Estado del ciclo en curso.
+  let inicio: string | null = null;
+  let gramos = 0;
+  let porMes = new Map<string, number>();
+  let usadas = 0;
+  let vencidas = 0;
+  let redimidas = 0;
+
+  const base = () => Math.floor(gramos / GRAMOS_POR_HORA);
+  const regalo = () => [...porMes.values()].reduce((s, g) => s + Math.floor(g / GRAMOS_MES_REGALO), 0);
+  const ganadas = () => base() + regalo();
+
+  const vencerSiToca = (fecha: string) => {
+    if (inicio && fecha && fecha >= sumarMeses(inicio, MESES_CICLO)) {
+      vencidas += Math.max(0, ganadas() - usadas);
+      inicio = null;
+      gramos = 0;
+      porMes = new Map();
+      usadas = 0;
+    }
+  };
+
+  for (const e of eventos) {
+    vencerSiToca(e.fecha);
+    if (e.tipo === "compra") {
+      if (!inicio && e.fecha) inicio = e.fecha;
+      gramos += e.gramos;
+      if (e.fecha) porMes.set(mesDe(e.fecha), (porMes.get(mesDe(e.fecha)) ?? 0) + e.gramos);
+    } else {
+      usadas = redondear(usadas + e.horas);
+      const g = ganadas();
+      // Usó todas las horas ganadas: se cierra el ciclo y los gramos
+      // sobrantes pasan al siguiente, que arranca ese día.
+      if (g > 0 && usadas >= g) {
+        redimidas += g;
+        gramos -= base() * GRAMOS_POR_HORA;
+        porMes = new Map();
+        usadas = redondear(usadas - g);
+        inicio = gramos > 0 ? e.fecha : null;
+      }
     }
   }
-  const cuarteronesDeLibras = deLibras(libras);
-  const cuarterones = directos + cuarteronesDeLibras;
-  const equivalentes = (m: { cuarterones: number; libras: number }) => m.cuarterones + deLibras(m.libras);
+  vencerSiToca(hoyIso);
 
+  const mesActual = mesDe(hoyIso);
+  const gramosMes = porMes.get(mesActual) ?? 0;
   const regaloPorMes = [...porMes.entries()]
-    .map(([mes, m]) => ({ mes, cuarterones: equivalentes(m), horas: Math.floor(equivalentes(m) / CUARTERONES_MES_REGALO) }))
+    .map(([mes, g]) => ({ mes, gramos: g, horas: Math.floor(g / GRAMOS_MES_REGALO) }))
     .filter((m) => m.horas > 0)
     .sort((a, b) => b.mes.localeCompare(a.mes));
-
-  const base = Math.floor(cuarterones / CUARTERONES_POR_HORA);
-  const regalo = regaloPorMes.reduce((s, m) => s + m.horas, 0);
-  const ganadas = base + regalo;
-  const usadas = Math.round(capacitaciones.reduce((s, c) => s + c.horas, 0) * 100) / 100;
-
-  const mesActual = hoy.toISOString().slice(0, 7);
-  const mesEnCurso = porMes.get(mesActual) ?? { cuarterones: 0, libras: 0 };
-  const delMes = equivalentes(mesEnCurso);
+  const g = ganadas();
 
   return {
-    cuarterones,
-    cuarteronesDeLibras,
-    libras,
-    librasHaciaCuarteron: libras % LIBRAS_POR_CUARTERON,
-    base,
-    regalo,
-    ganadas,
+    gramos,
+    cuarterones: Math.floor(gramos / GRAMOS_CUARTERON),
+    gramosHaciaCuarteron: gramos % GRAMOS_CUARTERON,
+    base: base(),
+    regalo: regalo(),
+    ganadas: g,
     usadas,
-    disponibles: Math.round((ganadas - usadas) * 100) / 100,
-    faltanParaSiguiente: CUARTERONES_POR_HORA - (cuarterones % CUARTERONES_POR_HORA),
+    disponibles: redondear(g - usadas),
+    faltanParaSiguiente: GRAMOS_POR_HORA - (gramos % GRAMOS_POR_HORA),
+    ciclo: { desde: inicio, vence: inicio ? sumarMeses(inicio, MESES_CICLO) : null },
+    redimidas,
+    vencidas,
     mesActual: {
       mes: mesActual,
-      cuarterones: delMes,
-      libras: mesEnCurso.libras,
-      faltanParaRegalo: CUARTERONES_MES_REGALO - (delMes % CUARTERONES_MES_REGALO),
+      gramos: gramosMes,
+      faltanParaRegalo: GRAMOS_MES_REGALO - (gramosMes % GRAMOS_MES_REGALO),
     },
     regaloPorMes,
   };

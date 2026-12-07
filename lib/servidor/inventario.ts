@@ -248,8 +248,12 @@ export function aPedidoWeb(p: PedidoInventario, clienteId: string | null): Pedid
     items: (p.items ?? []).map((i) => ({
       cafe: i.producto,
       nombre: i.nombre,
-      // La bolsa pequeña viaja como "bolsa" con menos gramos.
-      presentacion: i.presentacion === "cuarteron" ? "negocio" : i.gramos > 0 && i.gramos <= 250 ? "pequena" : "bolsa",
+      // Las bolsas pequeña (220 g) y mediana (340 g) viajan como "bolsa" con menos gramos.
+      presentacion:
+        i.presentacion === "cuarteron" ? "negocio"
+        : i.gramos > 0 && i.gramos <= 250 ? "pequena"
+        : i.gramos > 250 && i.gramos < 400 ? "mediana"
+        : "bolsa",
       pesoG: i.gramos,
       cantidad: i.cantidad,
       precioCop: i.precio_unitario,

@@ -18,40 +18,57 @@ const HOY = new Date("2026-11-18T12:00:00Z");
 const cap = (horas: number): Capacitacion => ({ id: "c", clienteId: "x", fecha: "2026-10-02", horas, tema: "t", notas: "" });
 
 describe("horas de capacitación", () => {
-  it("cada 3 cuarterones dan 1 hora, sin decimales", () => {
-    expect(calcularHoras([compra(2)], []).ganadas).toBe(0);
-    expect(calcularHoras([compra(3)], []).ganadas).toBe(1);
-    expect(calcularHoras([compra(5, true, "2026-09-01"), compra(3)], []).ganadas).toBe(2);
+  const bolsa = (cantidad: number, gramos: number, fecha = "2026-10-01"): CompraInventario => ({
+    id: String(Math.random()), fecha, producto: "x", gramos, cantidad, totalCop: null, esCuarteron: false, esLibra: gramos === 450,
+  });
+  const sesion = (horas: number, fecha: string): Capacitacion => ({ id: fecha, clienteId: "x", fecha, horas, tema: "t", notas: "" });
+
+  it("cada 7.500 g (3 cuarterones) dan 1 hora, sin decimales", () => {
+    expect(calcularHoras([compra(2)], [], HOY).ganadas).toBe(0);
+    expect(calcularHoras([compra(3)], [], HOY).ganadas).toBe(1);
+    expect(calcularHoras([compra(5, true, "2026-09-01"), compra(3)], [], HOY).ganadas).toBe(2);
   });
 
-  it("solo cuentan los cuarterones, no las bolsas", () => {
-    const h = calcularHoras([compra(10, false), compra(3)], []);
-    expect(h.cuarterones).toBe(3);
-    expect(h.ganadas).toBe(1);
+  it("todas las presentaciones suman sus gramos", () => {
+    // 3 bolsas de 340 g = 1.020 g
+    expect(calcularHoras([bolsa(3, 340)], [], HOY)).toMatchObject({ gramos: 1020, cuarterones: 0, gramosHaciaCuarteron: 1020 });
+    // 4 de 450 + 2 de 220 + 1 de 340 = 2.580 g → 1 cuarterón y 80 g
+    const h = calcularHoras([bolsa(4, 450), bolsa(2, 220), bolsa(1, 340)], [], HOY);
+    expect(h).toMatchObject({ gramos: 2580, cuarterones: 1, gramosHaciaCuarteron: 80, ganadas: 0, faltanParaSiguiente: 4920 });
   });
 
-  it("cada 5 libras cuentan como 1 cuarterón", () => {
-    const h = calcularHoras([libras(12), compra(1)], [], HOY);
-    expect(h).toMatchObject({ cuarterones: 3, cuarteronesDeLibras: 2, libras: 12, librasHaciaCuarteron: 2, ganadas: 1 });
-    // Las libras se van sumando entre compras y meses.
-    expect(calcularHoras([libras(3, "2026-09-01"), libras(2, "2026-10-01")], [], HOY).cuarterones).toBe(1);
-  });
-
-  it("las libras del mes también cuentan para la hora de regalo", () => {
-    const h = calcularHoras([compra(6, true, "2026-11-02"), libras(10, "2026-11-10")], [], HOY);
-    expect(h.mesActual).toMatchObject({ cuarterones: 8, libras: 10 });
-    expect(h.regalo).toBe(1);
+  it("el cuarterón viejo de 2.250 g cuenta como uno de 2.500 g", () => {
+    const viejo: CompraInventario = { ...compra(3), gramos: 2250 };
+    expect(calcularHoras([viejo], [], HOY)).toMatchObject({ gramos: 7500, ganadas: 1 });
   });
 
   it("resta las horas usadas y dice cuánto falta para la siguiente", () => {
     const h = calcularHoras([compra(7)], [cap(1.5)], HOY);
-    expect(h).toMatchObject({ cuarterones: 7, base: 2, regalo: 0, ganadas: 2, usadas: 1.5, disponibles: 0.5, faltanParaSiguiente: 2 });
+    expect(h).toMatchObject({ cuarterones: 7, base: 2, regalo: 0, ganadas: 2, usadas: 1.5, disponibles: 0.5, faltanParaSiguiente: 5000 });
   });
 
-  it("8 cuarterones en un mismo mes dan 1 hora de regalo: 2 + 1 = 3", () => {
+  it("al usar todas las horas se cierra el ciclo y los gramos sobrantes pasan al siguiente", () => {
+    // 9.000 g = 1 hora + 1.500 g; redime la hora el 2026-10-05
+    const h = calcularHoras([bolsa(20, 450, "2026-10-01")], [sesion(1, "2026-10-05")], HOY);
+    expect(h).toMatchObject({ gramos: 1500, ganadas: 0, usadas: 0, disponibles: 0, redimidas: 1 });
+    expect(h.ciclo).toEqual({ desde: "2026-10-05", vence: "2027-04-05" });
+  });
+
+  it("a los 6 meses de la primera compra se vence todo", () => {
+    const hoy = new Date("2027-03-15T12:00:00Z");
+    const h = calcularHoras([compra(4, true, "2026-09-10")], [], hoy);
+    expect(h).toMatchObject({ gramos: 0, ganadas: 0, disponibles: 0, vencidas: 1 });
+    expect(h.ciclo).toEqual({ desde: null, vence: null });
+    // La compra siguiente abre un ciclo nuevo.
+    const h2 = calcularHoras([compra(4, true, "2026-09-10"), compra(3, true, "2027-03-12")], [], hoy);
+    expect(h2).toMatchObject({ gramos: 7500, ganadas: 1, vencidas: 1 });
+    expect(h2.ciclo.desde).toBe("2027-03-12");
+  });
+
+  it("8 cuarterones (20.000 g) en un mismo mes dan 1 hora de regalo: 2 + 1 = 3", () => {
     const h = calcularHoras([compra(5, true, "2026-09-03"), compra(3, true, "2026-09-25")], [], HOY);
     expect(h).toMatchObject({ cuarterones: 8, base: 2, regalo: 1, ganadas: 3 });
-    expect(h.regaloPorMes).toEqual([{ mes: "2026-09", cuarterones: 8, horas: 1 }]);
+    expect(h.regaloPorMes).toEqual([{ mes: "2026-09", gramos: 20000, horas: 1 }]);
   });
 
   it("8 cuarterones repartidos en dos meses no dan regalo", () => {
@@ -64,8 +81,8 @@ describe("horas de capacitación", () => {
   });
 
   it("cuenta cuánto lleva el mes en curso hacia el regalo", () => {
-    const h = calcularHoras([compra(3, true, "2026-11-02"), compra(2, true, "2026-11-15"), compra(9, true, "2026-10-01")], [], HOY);
-    expect(h.mesActual).toEqual({ mes: "2026-11", cuarterones: 5, libras: 0, faltanParaRegalo: 3 });
+    const h = calcularHoras([compra(3, true, "2026-11-02"), bolsa(5, 450, "2026-11-15"), compra(9, true, "2026-10-01")], [], HOY);
+    expect(h.mesActual).toEqual({ mes: "2026-11", gramos: 9750, faltanParaRegalo: 10250 });
   });
 
   it("reconoce el cuarterón por gramos o por el texto", () => {

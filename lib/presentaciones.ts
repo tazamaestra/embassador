@@ -1,13 +1,14 @@
 // Cada café se vende hasta en tres presentaciones: la bolsa normal (los
 // precios de arriba del producto, los que edita el panel), la bolsa pequeña
-// (product.pequena) y el cuarterón para cafeterías o negocios
+// (product.pequena), la bolsa mediana de 340 g solo para clientes con
+// cuenta (product.mediana) y el cuarterón para cafeterías o negocios
 // (product.negocio). Hay dos listas de precios: la de la tienda pública y la
 // de los clientes con cuenta (precioClienteCop). Funciones puras: las usan
 // la tienda, el carrito, la cuenta y el servidor que cobra.
 
 import type { Product } from "./types";
 
-export type PresentacionId = "bolsa" | "pequena" | "negocio";
+export type PresentacionId = "bolsa" | "pequena" | "mediana" | "negocio";
 
 /** "tienda" = precios de la tienda pública; "cuenta" = precios de cliente. */
 export type Canal = "tienda" | "cuenta";
@@ -33,6 +34,11 @@ export function presentacionesDe(p: Product, canal: Canal = "tienda"): Presentac
     const x = p[id];
     if (x) lista.push({ id, pesoG: x.pesoG, precioCop: (cliente && x.precioClienteCop) || x.precioCop, precioUsd: x.precioUsd });
   }
+  // La bolsa mediana (340 g) solo se ofrece a los clientes con cuenta.
+  if (cliente && p.mediana) {
+    const x = p.mediana;
+    lista.push({ id: "mediana", pesoG: x.pesoG, precioCop: x.precioClienteCop || x.precioCop, precioUsd: x.precioUsd });
+  }
   // De la más pequeña a la más grande.
   return lista.sort((a, b) => a.pesoG - b.pesoG);
 }
@@ -53,6 +59,7 @@ export function idLineaCarrito(cafeId: string, presentacion: PresentacionId): st
 export function nombrePresentacion(id: PresentacionId, es: boolean): string {
   if (id === "negocio") return es ? "Cuarterón" : "Large bag";
   if (id === "pequena") return es ? "Bolsa pequeña" : "Small bag";
+  if (id === "mediana") return es ? "Bolsa mediana" : "Medium bag";
   return es ? "Bolsa" : "Bag";
 }
 

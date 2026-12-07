@@ -48,8 +48,8 @@ hacer pedidos y las compras que se muestran son de ejemplo.
 | Dinero | Pesos colombianos, **enteros** (`150000`, no `150000.00` ni `"$150.000"`) |
 | Fechas | ISO 8601. `fecha` de solo día: `"2026-11-18"`. Fecha y hora: `"2026-11-18T15:04:05Z"` |
 | Documento | NIT o cédula **sin puntos ni espacios**, en mayúsculas, con guion si lo tiene: `"900123456-7"`, `"1088123456"` |
-| Presentación | `"bolsa"` (450 g o 220 g) o `"cuarteron"` (2.500 g) |
-| Gramos | Siempre se envían: `450`, `220` o `2500` |
+| Presentación | `"bolsa"` (450 g, 340 g o 220 g) o `"cuarteron"` (2.500 g) |
+| Gramos | Siempre se envían: `450`, `340`, `220` o `2500` |
 | Molienda | Solo en pedidos desde la cuenta, por ítem: `"grano"` o `"molido"` |
 
 ### Productos
@@ -59,11 +59,11 @@ equivalencia con sus propias referencias.
 
 | `producto` (código web) | Nombre | Presentaciones |
 |---|---|---|
-| `la-esperanza` | Casa Roja | `bolsa` 450 g, `bolsa` 220 g, `cuarteron` 2.500 g |
-| `santa-rita` | Chambrana | `bolsa` 450 g, `bolsa` 220 g, `cuarteron` 2.500 g |
+| `la-esperanza` | Casa Roja | `bolsa` 450 g, `bolsa` 340 g, `bolsa` 220 g, `cuarteron` 2.500 g |
+| `santa-rita` | Chambrana | `bolsa` 450 g, `bolsa` 340 g, `bolsa` 220 g, `cuarteron` 2.500 g |
 
-Las dos bolsas viajan con `presentacion: "bolsa"`; las distingue `gramos`
-(450 o 220). El inventario debe mapear `producto` + `presentacion` + `gramos`
+Las tres bolsas viajan con `presentacion: "bolsa"`; las distingue `gramos`
+(450, 340 o 220). La de 340 g solo llega en pedidos desde la cuenta del cliente. El inventario debe mapear `producto` + `presentacion` + `gramos`
 a su referencia.
 
 ## 3. Endpoints

@@ -52,6 +52,8 @@ export interface Product {
   precioClienteCop?: number;
   /** Bolsa pequeña (220 g), con precio propio. */
   pequena?: PresentacionNegocio;
+  /** Bolsa mediana (340 g): solo en los pedidos desde la cuenta del cliente. */
+  mediana?: PresentacionNegocio;
   /**
    * Presentación para cafeterías o negocios (el cuarterón), con precio
    * propio. Los campos de arriba son los de la bolsa normal.
@@ -119,29 +121,35 @@ export interface CompraInventario {
   esLibra: boolean;
 }
 
+/** Horas del ciclo en curso (ver lib/capacitacion.ts). */
 export interface HorasCapacitacion {
-  /** Cuarterones comprados + los que suman las libras (5 libras = 1). */
+  /** Gramos acumulados en el ciclo (incluye los sobrantes del ciclo anterior). */
+  gramos: number;
+  /** Cuarterones equivalentes: gramos / 2.500. */
   cuarterones: number;
-  /** Cuántos de esos cuarterones salen de libras. */
-  cuarteronesDeLibras: number;
-  /** Libras compradas en total. */
-  libras: number;
-  /** Libras que ya van hacia el próximo cuarterón (0–4). */
-  librasHaciaCuarteron: number;
-  /** 1 por cada 3 cuarterones, en total. */
+  /** Gramos que ya van hacia el próximo cuarterón (0–2.499). */
+  gramosHaciaCuarteron: number;
+  /** 1 por cada 7.500 g del ciclo. */
   base: number;
-  /** 1 por cada 8 cuarterones dentro de un mismo mes. */
+  /** 1 por cada 20.000 g dentro de un mismo mes del ciclo. */
   regalo: number;
   /** base + regalo. */
   ganadas: number;
+  /** Horas ya usadas en este ciclo. */
   usadas: number;
   disponibles: number;
-  /** Cuarterones que faltan para la próxima hora. */
+  /** Gramos que faltan para la próxima hora. */
   faltanParaSiguiente: number;
+  /** Inicio y vencimiento del ciclo (ISO de solo día); null sin ciclo abierto. */
+  ciclo: { desde: string | null; vence: string | null };
+  /** Horas redimidas en ciclos ya cerrados. */
+  redimidas: number;
+  /** Horas que se vencieron sin redimir. */
+  vencidas: number;
   /** Cómo va el mes en curso hacia la hora de regalo. */
-  mesActual: { mes: string; cuarterones: number; libras: number; faltanParaRegalo: number };
-  /** Meses que ya dieron horas de regalo, del más reciente al más viejo. */
-  regaloPorMes: { mes: string; cuarterones: number; horas: number }[];
+  mesActual: { mes: string; gramos: number; faltanParaRegalo: number };
+  /** Meses del ciclo que ya dieron horas de regalo, del más reciente al más viejo. */
+  regaloPorMes: { mes: string; gramos: number; horas: number }[];
 }
 
 /** Lo que ve el cliente en su cuenta (y el equipo en su ficha). */
@@ -168,7 +176,7 @@ export type EstadoPedido = "pendiente" | "confirmado" | "pagado" | "fallido" | "
 export interface LineaPedido {
   cafe: string;
   nombre: string;
-  presentacion: "bolsa" | "pequena" | "negocio";
+  presentacion: "bolsa" | "pequena" | "mediana" | "negocio";
   pesoG: number;
   cantidad: number;
   precioCop: number;

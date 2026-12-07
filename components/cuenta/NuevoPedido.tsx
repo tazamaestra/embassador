@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Image from "next/image";
 import { useCafes } from "@/components/shared/CafesProvider";
 import BolsaNegocio from "@/components/shared/BolsaNegocio";
 import { srcImagen } from "@/lib/cafes";
-import { calcularHoras, GRAMOS_CUARTERON, GRAMOS_LIBRA, LIBRAS_POR_CUARTERON } from "@/lib/capacitacion";
-import { formatCOP } from "@/lib/format";
+import { calcularHoras, CUARTERONES_POR_HORA, GRAMOS_CUARTERON, GRAMOS_LIBRA, GRAMOS_POR_HORA } from "@/lib/capacitacion";
+import { formatCOP, formatUSD } from "@/lib/format";
 import SelectorCiudad from "@/components/shared/SelectorCiudad";
 import { formatPeso, nombrePresentacion, presentacionesDe, type PresentacionId } from "@/lib/presentaciones";
 import { llamarApi } from "@/lib/pago";
@@ -59,6 +59,24 @@ export default function NuevoPedido({
   const [error, setError] = useState("");
   const [otraDireccion, setOtraDireccion] = useState(false);
   const [campoMalo, setCampoMalo] = useState<string | null>(null);
+  // En inglés los montos se muestran en dólares con la TRM del día; el pedido
+  // se sigue cobrando en pesos.
+  const [trm, setTrm] = useState<{ valor: number; vigencia: string } | null>(null);
+
+  useEffect(() => {
+    if (es || trm) return;
+    let vivo = true;
+    fetch("/api/trm")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (vivo && d && typeof d.valor === "number") setTrm(d); })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, [es, trm]);
+
+  const enDolares = !es && trm !== null;
+  const usd = (cop: number) => (trm ? Math.round((cop / trm.valor) * 100) / 100 : 0);
+  /** El monto en pesos, o en dólares si la pantalla está en inglés y hay TRM. */
+  const dinero = (cop: number) => (enDolares ? formatUSD(usd(cop), "en") : formatCOP(cop));
 
   const clave = (cafe: string, pres: PresentacionId) => `${cafe}:${pres}`;
   const claveCant = (cafe: string, pres: PresentacionId, mol: Molienda) => `${cafe}:${pres}:${mol}`;
@@ -78,32 +96,31 @@ export default function NuevoPedido({
     [cafes, cantidades, precios]
   );
   const total = lineas.reduce((s, l) => s + l.precio * l.cantidad, 0);
-  const cuarterones = lineas.filter((l) => l.pres.id === "negocio").reduce((s, l) => s + l.cantidad, 0);
-  // Las libras (bolsa de 450 g) también suman: 5 libras = 1 cuarterón.
-  const libras = lineas.filter((l) => l.pres.pesoG === GRAMOS_LIBRA).reduce((s, l) => s + l.cantidad, 0);
+  // Todas las presentaciones suman sus gramos: 2.500 g = 1 cuarterón, 7.500 g = 1 hora.
+  const gramosPedido = lineas.reduce((s, l) => s + l.pres.pesoG * l.cantidad, 0);
 
   // Cuántas horas le sumaría este pedido cuando se confirme.
   const proyeccion = useMemo(() => {
     const antes = calcularHoras(compras, capacitaciones);
-    const vacio = { horas: 0, regalo: false, cuarterones: 0, faltan: antes.faltanParaSiguiente, librasHacia: antes.librasHaciaCuarteron };
-    if (cuarterones === 0 && libras === 0) return vacio;
+    if (lineas.length === 0) return { horas: 0, regalo: false, enHora: antes.gramos % GRAMOS_POR_HORA, faltan: antes.faltanParaSiguiente };
     const hoy = new Date().toISOString().slice(0, 10);
     const despues = calcularHoras(
       [
         ...compras,
-        { id: "nuevo-c", fecha: hoy, producto: "", gramos: GRAMOS_CUARTERON, cantidad: cuarterones, totalCop: null, esCuarteron: true, esLibra: false },
-        { id: "nuevo-l", fecha: hoy, producto: "", gramos: GRAMOS_LIBRA, cantidad: libras, totalCop: null, esCuarteron: false, esLibra: true },
+        ...lineas.map((l, i): CompraInventario => ({
+          id: `nuevo-${i}`, fecha: hoy, producto: "", gramos: l.pres.pesoG, cantidad: l.cantidad, totalCop: null,
+          esCuarteron: l.pres.id === "negocio", esLibra: l.pres.pesoG === GRAMOS_LIBRA,
+        })),
       ],
       capacitaciones
     );
     return {
-      horas: despues.ganadas - antes.ganadas,
+      horas: Math.max(0, despues.ganadas - antes.ganadas),
       regalo: despues.regalo > antes.regalo,
-      cuarterones: despues.cuarterones - antes.cuarterones,
+      enHora: despues.gramos % GRAMOS_POR_HORA,
       faltan: despues.faltanParaSiguiente,
-      librasHacia: despues.librasHaciaCuarteron,
     };
-  }, [compras, capacitaciones, cuarterones, libras]);
+  }, [compras, capacitaciones, lineas]);
 
   // Señala el campo con problema y dice cuál es.
   function marcarCampo(campo: string) {
@@ -210,7 +227,7 @@ export default function NuevoPedido({
                         )}
                         <div className="min-w-0">
                           <p className="font-body font-700 text-sm text-tinta">
-                            {nombrePresentacion(pres.id, es)} · {formatPeso(pres.pesoG)}
+                            {nombrePresentacion(pres.id === "pequena" || pres.id === "mediana" ? "bolsa" : pres.id, es)} · {formatPeso(pres.pesoG)}
                           </p>
                           <div className="flex items-center gap-1 mt-1 font-body text-xs text-tinta-suave">
                             <span aria-hidden="true">$</span>
@@ -227,6 +244,9 @@ export default function NuevoPedido({
                               aria-invalid={n > 0 && precio < 1000}
                               className="w-28 h-8 font-body text-sm text-tinta bg-white border border-borde rounded-input px-2 tabular-nums focus:border-vino focus:outline-none focus:ring-2 focus:ring-vino/15 aria-[invalid=true]:border-vino"
                             />
+                            {enDolares && precio > 0 && (
+                              <span className="tabular-nums">≈ {formatUSD(usd(precio), "en")}</span>
+                            )}
                             {precio !== pres.precioCop && (
                               <button
                                 type="button"
@@ -316,24 +336,32 @@ export default function NuevoPedido({
                       {formatPeso(l.pres.pesoG)} · {l.molienda === "molido" ? (es ? "molido" : "ground") : (es ? "en grano" : "whole bean")}
                     </span>
                   </span>
-                  <span className="text-tinta tabular-nums">{formatCOP(l.precio * l.cantidad)}</span>
+                  <span className="text-tinta tabular-nums">{dinero(l.precio * l.cantidad)}</span>
                 </li>
               ))}
             </ul>
           )}
           <div className="border-t border-borde pt-3 flex items-baseline justify-between">
             <span className="font-body text-sm text-tinta-suave">{es ? "Total" : "Total"}</span>
-            <span className="font-display font-bold text-tinta text-3xl tabular-nums">{formatCOP(total)}</span>
+            <span className="font-display font-bold text-tinta text-3xl tabular-nums">{dinero(total)}</span>
           </div>
-          <p className="font-body text-xs text-tinta-suave mb-4">{es ? "+ costo de envío" : "+ shipping"}</p>
+          <p className="font-body text-xs text-tinta-suave mb-4">
+            {es ? "+ costo de envío" : "+ shipping"}
+            {enDolares && trm && (
+              <>
+                <br />
+                {`Billed in COP: ${formatCOP(total)}. Exchange rate (TRM) ${trm.vigencia}: ${formatCOP(trm.valor)} per USD.`}
+              </>
+            )}
+          </p>
 
           {/* Lo que suma en horas */}
           <div className={`rounded-card p-4 mb-5 transition-colors ${proyeccion.horas > 0 ? "bg-verde-claro border border-verde/30" : "bg-white border border-borde"}`}>
-            {cuarterones === 0 && libras === 0 ? (
+            {gramosPedido === 0 ? (
               <p className="font-body text-sm text-tinta-suave">
                 {es
-                  ? `Cuarterones y libras suman horas de capacitación: ${LIBRAS_POR_CUARTERON} libras = 1 cuarterón, y cada 3 cuarterones, una hora.`
-                  : `Large bags and 1 lb bags add training hours: ${LIBRAS_POR_CUARTERON} lb = 1 large bag, and 1 hour every 3 large bags.`}
+                  ? `Todo el café que pides suma gramos para tus horas de capacitación: ${formatPeso(GRAMOS_CUARTERON)} = 1 cuarterón, y cada ${CUARTERONES_POR_HORA} cuarterones, una hora.`
+                  : `All the coffee you order adds grams toward training hours: ${formatPeso(GRAMOS_CUARTERON)} = 1 large bag, and 1 hour every ${CUARTERONES_POR_HORA} large bags.`}
               </p>
             ) : proyeccion.horas > 0 ? (
               <>
@@ -345,13 +373,9 @@ export default function NuevoPedido({
               </>
             ) : (
               <p className="font-body text-sm text-tinta">
-                {proyeccion.cuarterones > 0
-                  ? es
-                    ? `Suma ${proyeccion.cuarterones} ${proyeccion.cuarterones === 1 ? "cuarterón" : "cuarterones"}: con ${proyeccion.faltan} más ganas tu próxima hora.`
-                    : `Adds ${proyeccion.cuarterones} large bag${proyeccion.cuarterones === 1 ? "" : "s"}: ${proyeccion.faltan} more for your next hour.`
-                  : es
-                    ? `Llevarías ${proyeccion.librasHacia} de ${LIBRAS_POR_CUARTERON} libras para tu próximo cuarterón.`
-                    : `You'd have ${proyeccion.librasHacia} of ${LIBRAS_POR_CUARTERON} lb toward your next large bag.`}
+                {es
+                  ? `Suma ${formatPeso(gramosPedido)}: llevarías ${formatPeso(proyeccion.enHora)} de ${formatPeso(GRAMOS_POR_HORA)} para tu próxima hora (te faltarían ${formatPeso(proyeccion.faltan)}).`
+                  : `Adds ${formatPeso(gramosPedido)}: you'd have ${formatPeso(proyeccion.enHora)} of ${formatPeso(GRAMOS_POR_HORA)} toward your next hour (${formatPeso(proyeccion.faltan)} to go).`}
               </p>
             )}
           </div>

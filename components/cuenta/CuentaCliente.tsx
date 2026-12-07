@@ -5,7 +5,8 @@ import { GraduationCap } from "@phosphor-icons/react";
 import { Link, useRouter } from "@/lib/nav";
 import { LARGO_MINIMO_PASSWORD, traducirErrorAuth, useAuthStore } from "@/lib/auth-store";
 import { llamarApi } from "@/lib/pago";
-import { CUARTERONES_MES_REGALO, CUARTERONES_POR_HORA } from "@/lib/capacitacion";
+import { CUARTERONES_MES_REGALO, CUARTERONES_POR_HORA, GRAMOS_CUARTERON, MESES_CICLO } from "@/lib/capacitacion";
+import { formatPeso } from "@/lib/presentaciones";
 import type { Locale, Pedido, ResumenCliente } from "@/lib/types";
 import NuevoPedido from "@/components/cuenta/NuevoPedido";
 import MisCursos from "@/components/cuenta/MisCursos";
@@ -166,8 +167,8 @@ export default function CuentaCliente({ locale }: { locale: Locale }) {
             </h1>
             <p className="tm-entra font-body text-crema/80 text-base md:text-lg max-w-140 mb-6" style={{ animationDelay: "120ms" }}>
               {es
-                ? `Cada ${CUARTERONES_POR_HORA} cuarterones que compras suman 1 hora de capacitación con nuestro equipo, y si en un mes llegas a ${CUARTERONES_MES_REGALO}, te regalamos 1 hora más. Barismo, calibración, métodos y lo que tu negocio necesite.`
-                : `Every ${CUARTERONES_POR_HORA} large bags you buy add 1 hour of training with our team, and ${CUARTERONES_MES_REGALO} in one month earns 1 bonus hour. Barista skills, calibration, brew methods and whatever your business needs.`}
+                ? `Todo el café que compras suma gramos: cada ${formatPeso(GRAMOS_CUARTERON)} es un cuarterón, y cada ${CUARTERONES_POR_HORA} cuarterones, 1 hora de capacitación con nuestro equipo. Si en un mes llegas a ${CUARTERONES_MES_REGALO} cuarterones, te regalamos 1 hora más. Tus horas se acumulan hasta que las uses o hasta ${MESES_CICLO} meses después de tu primera compra.`
+                : `All the coffee you buy adds grams: every ${formatPeso(GRAMOS_CUARTERON)} is a large bag, and every ${CUARTERONES_POR_HORA} large bags earn 1 hour of training with our team. Reach ${CUARTERONES_MES_REGALO} large bags in one month and get 1 bonus hour. Your hours add up until you use them or until ${MESES_CICLO} months after your first purchase.`}
             </p>
             <button
               type="button"

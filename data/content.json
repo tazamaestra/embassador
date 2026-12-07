@@ -148,6 +148,11 @@
         "precioUsd": 6.25,
         "precioClienteCop": 20000
       },
+      "mediana": {
+        "pesoG": 340,
+        "precioCop": 30000,
+        "precioClienteCop": 30000
+      },
       "negocio": {
         "pesoG": 2500,
         "precioCop": 200000,
@@ -186,6 +191,11 @@
         "precioCop": 20000,
         "precioUsd": 5,
         "precioClienteCop": 15000
+      },
+      "mediana": {
+        "pesoG": 340,
+        "precioCop": 30000,
+        "precioClienteCop": 30000
       },
       "negocio": {
         "pesoG": 2500,

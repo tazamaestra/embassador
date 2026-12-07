@@ -1,4 +1,7 @@
-import { CUARTERONES_MES_REGALO, CUARTERONES_POR_HORA, LIBRAS_POR_CUARTERON } from "@/lib/capacitacion";
+import {
+  CUARTERONES_MES_REGALO, CUARTERONES_POR_HORA, GRAMOS_CUARTERON, GRAMOS_MES_REGALO, GRAMOS_POR_HORA, MESES_CICLO, gramosDeCompra,
+} from "@/lib/capacitacion";
+import { formatPeso } from "@/lib/presentaciones";
 import { formatCOP, formatFecha } from "@/lib/format";
 import type { Capacitacion, CompraInventario, HorasCapacitacion, ResumenCliente } from "@/lib/types";
 
@@ -24,14 +27,11 @@ function Barra({ valor, max, colores, nombre }: { valor: number; max: number; co
 export function TarjetasHoras({ horas, es }: { horas: HorasCapacitacion; es: boolean }) {
   const tarjetas: { valor: string; etiqueta: string; detalle?: string; destacada?: boolean }[] = [
     {
-      valor: String(horas.cuarterones),
-      etiqueta: es ? "Cuarterones" : "Large bags",
-      detalle:
-        horas.libras > 0
-          ? es
-            ? `${horas.cuarteronesDeLibras} de ${horas.libras} ${horas.libras === 1 ? "libra" : "libras"}`
-            : `${horas.cuarteronesDeLibras} from ${horas.libras} lb`
-          : undefined,
+      valor: formatPeso(horas.gramos),
+      etiqueta: es ? "Acumulado del ciclo" : "Cycle total",
+      detalle: es
+        ? `${horas.cuarterones} ${horas.cuarterones === 1 ? "cuarterón" : "cuarterones"}`
+        : `${horas.cuarterones} large bag${horas.cuarterones === 1 ? "" : "s"}`,
     },
     {
       valor: horasTxt(horas.ganadas),
@@ -45,11 +45,15 @@ export function TarjetasHoras({ horas, es }: { horas: HorasCapacitacion; es: boo
     { valor: horasTxt(horas.disponibles), etiqueta: es ? "Horas disponibles" : "Hours available", destacada: true },
   ];
 
-  const enHora = CUARTERONES_POR_HORA - horas.faltanParaSiguiente;
+  // Gramos dentro de la hora en curso, repartidos en sus 3 cuarterones.
+  const enHora = horas.gramos % GRAMOS_POR_HORA;
+  const casillas = Array.from({ length: CUARTERONES_POR_HORA }, (_, i) =>
+    Math.min(GRAMOS_CUARTERON, Math.max(0, enHora - i * GRAMOS_CUARTERON))
+  );
   const { mesActual } = horas;
-  const regaloEsteMes = Math.floor(mesActual.cuarterones / CUARTERONES_MES_REGALO);
-  const enMes = mesActual.cuarterones % CUARTERONES_MES_REGALO;
-  // Justo al completar 8 (o 16…), la barra se ve llena en vez de volver a cero.
+  const regaloEsteMes = Math.floor(mesActual.gramos / GRAMOS_MES_REGALO);
+  const enMes = mesActual.gramos % GRAMOS_MES_REGALO;
+  // Justo al completar 20.000 g (o 40.000…), la barra se ve llena en vez de volver a cero.
   const recienGanada = regaloEsteMes > 0 && enMes === 0;
 
   return (
@@ -70,27 +74,39 @@ export function TarjetasHoras({ horas, es }: { horas: HorasCapacitacion; es: boo
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {/* Próxima hora: cada 3 cuarterones (5 libras = 1 cuarterón) */}
+        {/* Próxima hora: 3 cuarterones de 2.500 g que se llenan con los gramos */}
         <div className="rounded-card bg-white border border-borde p-4">
-          <div className="flex items-start justify-between gap-3 mb-2">
+          <div className="flex items-start justify-between gap-3 mb-3">
             <p className="font-body text-sm text-tinta">
               {es
-                ? `Te ${horas.faltanParaSiguiente === 1 ? "falta 1 cuarterón" : `faltan ${horas.faltanParaSiguiente} cuarterones`} para tu próxima hora.`
-                : `${horas.faltanParaSiguiente} more large bag${horas.faltanParaSiguiente === 1 ? "" : "s"} to your next hour.`}
+                ? `Llevas ${formatPeso(enHora)} de ${formatPeso(GRAMOS_POR_HORA)}: te faltan ${formatPeso(horas.faltanParaSiguiente)} para tu próxima hora.`
+                : `${formatPeso(enHora)} of ${formatPeso(GRAMOS_POR_HORA)}: ${formatPeso(horas.faltanParaSiguiente)} more to your next hour.`}
             </p>
             <p className="font-mono text-[10px] tracking-[.12em] text-tinta-suave uppercase whitespace-nowrap">
-              {es ? `${CUARTERONES_POR_HORA} = 1 hora` : `${CUARTERONES_POR_HORA} = 1 hour`}
+              {es ? `${CUARTERONES_POR_HORA} cuarterones = 1 h` : `${CUARTERONES_POR_HORA} bags = 1 h`}
             </p>
           </div>
-          <Barra valor={enHora} max={CUARTERONES_POR_HORA} colores="from-vino to-naranja" nombre={es ? "Avance hacia la próxima hora" : "Progress to next hour"} />
+          <div className="grid grid-cols-3 gap-2">
+            {casillas.map((g, i) => (
+              <div key={i}>
+                <Barra
+                  valor={g}
+                  max={GRAMOS_CUARTERON}
+                  colores="from-vino to-naranja"
+                  nombre={es ? `Cuarterón ${i + 1} de la próxima hora` : `Large bag ${i + 1} of the next hour`}
+                />
+                <p className="font-mono text-[10px] text-tinta-suave mt-1 tabular-nums">{formatPeso(g)}</p>
+              </div>
+            ))}
+          </div>
           <p className="font-body text-xs text-tinta-suave mt-2">
             {es
-              ? `${LIBRAS_POR_CUARTERON} libras = 1 cuarterón. Llevas ${horas.librasHaciaCuarteron} de ${LIBRAS_POR_CUARTERON} para el próximo.`
-              : `${LIBRAS_POR_CUARTERON} lb = 1 large bag. You have ${horas.librasHaciaCuarteron} of ${LIBRAS_POR_CUARTERON} toward the next.`}
+              ? `Cada compra suma sus gramos: ${formatPeso(GRAMOS_CUARTERON)} = 1 cuarterón.`
+              : `Every purchase adds its grams: ${formatPeso(GRAMOS_CUARTERON)} = 1 large bag.`}
           </p>
         </div>
 
-        {/* Hora de regalo: 8 cuarterones en el mismo mes */}
+        {/* Hora de regalo: 20.000 g (8 cuarterones) en el mismo mes */}
         <div className="rounded-card bg-verde-claro/60 border border-verde/30 p-4">
           <div className="flex items-start justify-between gap-3 mb-2">
             <p className="font-body text-sm text-tinta">
@@ -99,22 +115,33 @@ export function TarjetasHoras({ horas, es }: { horas: HorasCapacitacion; es: boo
                   ? `¡Este mes ya ganaste ${regaloEsteMes === 1 ? "tu hora" : `${regaloEsteMes} horas`} de regalo!`
                   : `You've earned ${regaloEsteMes} bonus hour${regaloEsteMes === 1 ? "" : "s"} this month!`
                 : es
-                  ? `Este mes llevas ${mesActual.cuarterones} ${mesActual.cuarterones === 1 ? "cuarterón" : "cuarterones"}. Con ${mesActual.faltanParaRegalo} más ganas 1 hora de regalo.`
-                  : `${mesActual.cuarterones} large bag${mesActual.cuarterones === 1 ? "" : "s"} this month. ${mesActual.faltanParaRegalo} more for a bonus hour.`}
+                  ? `Este mes llevas ${formatPeso(mesActual.gramos)}. Con ${formatPeso(mesActual.faltanParaRegalo)} más ganas 1 hora de regalo.`
+                  : `${formatPeso(mesActual.gramos)} this month. ${formatPeso(mesActual.faltanParaRegalo)} more for a bonus hour.`}
             </p>
             <p className="font-mono text-[10px] tracking-[.12em] text-verde uppercase whitespace-nowrap">
-              {es ? `${CUARTERONES_MES_REGALO} en el mes = +1 h` : `${CUARTERONES_MES_REGALO} a month = +1 h`}
+              {es ? `${CUARTERONES_MES_REGALO} cuarterones en el mes = +1 h` : `${CUARTERONES_MES_REGALO} bags a month = +1 h`}
             </p>
           </div>
-          <Barra valor={recienGanada ? CUARTERONES_MES_REGALO : enMes} max={CUARTERONES_MES_REGALO} colores="from-verde to-dorado" nombre={es ? "Avance hacia la hora de regalo del mes" : "Progress to this month's bonus hour"} />
+          <Barra valor={recienGanada ? GRAMOS_MES_REGALO : enMes} max={GRAMOS_MES_REGALO} colores="from-verde to-dorado" nombre={es ? "Avance hacia la hora de regalo del mes" : "Progress to this month's bonus hour"} />
         </div>
       </div>
+
+      <p className="font-body text-sm text-tinta-suave">
+        {horas.ciclo.vence
+          ? es
+            ? `Tu ciclo empezó el ${formatFecha(horas.ciclo.desde, es)}. Las horas se acumulan hasta que las uses o hasta el ${formatFecha(horas.ciclo.vence, es)}; ese día vence lo que no hayas usado.`
+            : `Your cycle started on ${formatFecha(horas.ciclo.desde, es)}. Hours add up until you use them or until ${formatFecha(horas.ciclo.vence, es)}, when anything unused expires.`
+          : es
+            ? `Tu ciclo empieza con tu próxima compra y dura ${MESES_CICLO} meses.`
+            : `Your cycle starts with your next purchase and lasts ${MESES_CICLO} months.`}
+        {horas.vencidas > 0 && (es ? ` Horas vencidas en ciclos anteriores: ${horasTxt(horas.vencidas)}.` : ` Hours expired in past cycles: ${horasTxt(horas.vencidas)}.`)}
+      </p>
 
       {horas.regaloPorMes.length > 0 && (
         <p className="font-body text-sm text-tinta-suave">
           <span className="font-700 text-verde">{es ? "Horas de regalo: " : "Bonus hours: "}</span>
           {horas.regaloPorMes
-            .map((m) => `${nombreMes(m.mes, es)} (${m.cuarterones} ${es ? "cuarterones" : "bags"}, +${m.horas} h)`)
+            .map((m) => `${nombreMes(m.mes, es)} (${formatPeso(m.gramos)}, +${m.horas} h)`)
             .join(" · ")}
         </p>
       )}
@@ -168,7 +195,7 @@ export function TablaCompras({ compras, es }: { compras: CompraInventario[]; es:
       <table className="w-full min-w-[520px]">
         <thead className="bg-arena/50 border-b border-borde">
           <tr>
-            {[es ? "Fecha" : "Date", es ? "Producto" : "Product", es ? "Cant." : "Qty", es ? "Total" : "Total"].map((h, i) => (
+            {[es ? "Fecha" : "Date", es ? "Producto" : "Product", es ? "Cant." : "Qty", es ? "Gramos" : "Grams", es ? "Total" : "Total"].map((h, i) => (
               <th key={h} className={`font-mono text-[10px] tracking-[.15em] text-tinta-suave uppercase px-3 py-2 ${i >= 2 ? "text-right" : "text-left"}`}>{h}</th>
             ))}
           </tr>
@@ -191,6 +218,9 @@ export function TablaCompras({ compras, es }: { compras: CompraInventario[]; es:
                 )}
               </td>
               <td className="px-3 py-2.5 font-body text-sm text-tinta text-right tabular-nums">{c.cantidad}</td>
+              <td className="px-3 py-2.5 font-body text-sm text-tinta-suave text-right tabular-nums whitespace-nowrap">
+                {gramosDeCompra(c) > 0 ? formatPeso(gramosDeCompra(c)) : "—"}
+              </td>
               <td className="px-3 py-2.5 font-body text-sm text-tinta text-right tabular-nums whitespace-nowrap">
                 {c.totalCop === null ? "—" : formatCOP(c.totalCop)}
               </td>
